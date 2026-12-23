@@ -71,7 +71,21 @@ dotnet add web package MySqlConnector
 
 **Passo 4. Faça o Model, o Repository e o Controller** da tabela mais simples. Para testar sem tela, abra `http://localhost:PORTA/api/carros` no navegador.
 
-**Passo 5. Faça a tela** dessa tabela.
+A conexão com o banco é lida de `ConnectionStrings:Banco`. No seu computador, guarde assim (só uma vez):
+
+```bash
+dotnet user-secrets init --project web
+dotnet user-secrets set "ConnectionStrings:Banco" "Server=localhost;User=root;Password=SUA_SENHA;Database=concessionaria" --project web
+```
+
+**Passo 5. Faça a tela** dessa tabela na pasta `web/wwwroot`. Para o servidor entregar o HTML, ponha no `Program.cs`, antes do `app.MapControllers()`:
+
+```csharp
+app.UseDefaultFiles();
+app.UseStaticFiles();
+```
+
+Pode copiar daqui o `js/api.js` e o `js/util.js`.
 
 **Passo 6. Repita** para as outras tabelas. Login, testes e hospedagem ficam para o fim.
 
