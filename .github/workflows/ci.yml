@@ -1,4 +1,5 @@
-# A cada push, o GitHub compila tudo e roda os testes com um MariaDB de verdade.
+# A cada push, o GitHub compila tudo e roda os testes em dois bancos de verdade:
+# o MySQL (que você instala no computador) e o TiDB (que fica na internet, na hospedagem).
 name: Testes
 
 on:
@@ -12,21 +13,37 @@ jobs:
   testes:
     runs-on: ubuntu-latest
     services:
-      banco:
-        image: mariadb:11
+      mysql:
+        image: mysql:8.4
         env:
-          MARIADB_ROOT_PASSWORD: teste
+          MYSQL_ROOT_PASSWORD: teste
         ports: ["3306:3306"]
         options: >-
-          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -pteste"
           --health-interval=5s --health-timeout=5s --health-retries=20
-    env:
-      TESTE_BANCO: Server=127.0.0.1;Port=3306;User=root;Password=teste
+      tidb:
+        image: pingcap/tidb:v8.5.0
+        ports: ["4000:4000"]
     steps:
       - uses: actions/checkout@v5
       - uses: actions/setup-dotnet@v5
         with:
           dotnet-version: 10.0.x
       - run: dotnet build console
-      - run: dotnet test testes --logger "console;verbosity=normal"
-      - run: docker build -t jiujitsu .
+      - run: dotnet build testes
+      - name: Testes com MySQL
+        run: dotnet test testes --no-build --logger "console;verbosity=normal"
+        env:
+          TESTE_BANCO: Server=127.0.0.1;Port=3306;User=root;Password=teste
+      - name: Testes com TiDB
+        run: dotnet test testes --no-build --logger "console;verbosity=normal"
+        env:
+          TESTE_BANCO: Server=127.0.0.1;Port=4000;User=root;Password=
+      - name: Monta a imagem e vê se o site abre
+        run: |
+          docker build -t jiujitsu .
+          docker run -d --name site --network host -e PORT=9000 \
+            -e ConnectionStrings__Banco="Server=127.0.0.1;Port=4000;User=root;Password=;Database=site" \
+            -e Admin__Senha=senha-do-teste jiujitsu
+          for i in $(seq 30); do curl -sf localhost:9000/saude && break; sleep 2; done
+          curl -sf localhost:9000/ | grep -q "<title>" && curl -sf localhost:9000/api/campeonatos || { docker logs site; exit 1; }
