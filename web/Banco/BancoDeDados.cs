@@ -9,12 +9,13 @@ public class BancoDeDados(string conexao)
 {
     public async Task<MySqlConnection> AbrirAsync()
     {
-        var con = new MySqlConnection(conexao);
+        var con = new MySqlConnection(Conexao);
         await con.OpenAsync();
         return con;
     }
 
-    public string Conexao => conexao;
+    // Só muda no primeiro uso, quando a pessoa informa a senha do MySQL na tela.
+    public string Conexao { get; set; } = conexao;
 
     public static void ConfigurarDapper()
     {

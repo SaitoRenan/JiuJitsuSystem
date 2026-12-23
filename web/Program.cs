@@ -19,6 +19,7 @@ builder.Services.AddSingleton<CampeonatoRepository>();
 builder.Services.AddSingleton<CampeonatoService>();
 builder.Services.AddSingleton<UsuarioService>();
 builder.Services.AddSingleton<BancoInicial>();
+builder.Services.AddSingleton<PrimeiroUso>();
 
 builder.Services.AddControllers().ConfigureApiBehaviorOptions(o =>
     // Dado inválido: devolve só a primeira mensagem, no mesmo formato dos outros erros.
@@ -69,6 +70,10 @@ app.Use(async (c, proximo) =>
     await proximo();
 });
 
+// No computador, sem a senha do MySQL, o site mostra uma tela que pede a senha.
+var primeiroUso = app.Environment.IsDevelopment() ? app.Services.GetRequiredService<PrimeiroUso>() : null;
+if (primeiroUso != null) app.Use(proximo => c => primeiroUso.Atender(c, proximo));
+
 app.UseDefaultFiles();  // "/" abre o wwwroot/index.html
 app.UseStaticFiles();
 app.UseRouting();
@@ -78,7 +83,9 @@ app.UseAuthorization();
 app.MapControllers();
 app.MapGet("/saude", () => "ok");
 
-await app.Services.GetRequiredService<BancoInicial>().PrepararAsync();
+// Na hospedagem, sem banco o programa para e o erro aparece no log. No computador, ele pede a senha.
+if (primeiroUso != null) await primeiroUso.TentarAsync();
+else await app.Services.GetRequiredService<BancoInicial>().PrepararAsync();
 app.Run();
 
 public partial class Program; // deixa os testes ligarem o programa inteiro
