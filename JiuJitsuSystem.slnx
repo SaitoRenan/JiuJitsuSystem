@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="web/JiuJitsuSystem.Web.csproj" />
+  <Project Path="testes/JiuJitsuSystem.Testes.csproj" />
+  <Project Path="console/ProvaCampJiu.csproj" />
+</Solution>

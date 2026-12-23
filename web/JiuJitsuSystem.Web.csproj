@@ -5,6 +5,7 @@
         <RootNamespace>JiuJitsuSystem</RootNamespace>
         <ImplicitUsings>enable</ImplicitUsings>
         <Nullable>enable</Nullable>
+        <UserSecretsId>jiujitsu-system</UserSecretsId> <!-- a senha do MySQL fica fora do projeto -->
     </PropertyGroup>
 
     <ItemGroup>
