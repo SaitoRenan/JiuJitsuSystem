@@ -53,13 +53,10 @@ docs/              screenshots and the guide (Portuguese)
 You need the [.NET 10 SDK](https://dotnet.microsoft.com/download) and MySQL.
 
 ```bash
-# Only once: save your MySQL password outside the project
-dotnet user-secrets set "ConnectionStrings:Banco" "Server=localhost;User=root;Password=YOUR_PASSWORD;Database=jiujitsu" --project web
-
 dotnet run --project web
 ```
 
-Open http://localhost:5080. The database, the tables and the sample data are created on the first run. To edit, sign in with `admin` / `faixa-preta` (this password only exists on your computer, not on a hosted site).
+Open http://localhost:5080. The first time, the page asks for your MySQL password and saves it in .NET user secrets, outside the project. Then it creates the database, the tables and the sample data. To edit, sign in with `admin` / `faixa-preta` (this password only exists on your computer, not on a hosted site).
 
 Run the tests:
 
