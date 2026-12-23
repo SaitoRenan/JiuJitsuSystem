@@ -73,6 +73,7 @@ public class ApiTests : IAsyncLifetime
         Assert.Equal("Marcio Frank", lucas.GetProperty("academia").GetString());
         Assert.All((await Ler("academias")).EnumerateArray(), a => Assert.Equal(12, a.GetProperty("atletas").GetInt32()));
 
+        // Achou mesmo escrevendo com letra minúscula.
         Assert.Equal(1, (await Ler("atletas?busca=lucas&faixa=Azul&academiaId=1")).GetArrayLength());
         Assert.Contains("Lucas Andrade;", await _visitante.GetStringAsync("/api/atletas/csv"));
     }
