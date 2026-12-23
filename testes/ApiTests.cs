@@ -103,12 +103,12 @@ public class ApiTests : IAsyncLifetime
         const string nome = "Robert'); DROP TABLE atletas;--";
         var r = await _admin.PostAsJsonAsync("/api/atletas", Atleta(nome: nome, peso: 57.1));
         var id = (await r.Content.ReadFromJsonAsync<JsonElement>()).GetProperty("id").GetInt32();
-        var salvo = (await Ler("atletas?busca=Robert")).EnumerateArray().Single();
+        var salvo = (await Ler("atletas?busca=DROP%20TABLE")).EnumerateArray().Single();
         Assert.Equal(nome, salvo.GetProperty("nome").GetString());
         Assert.Equal("Peso Galo", salvo.GetProperty("categoria").GetString()); // 57,1 é o limite do Galo
 
-        Assert.Equal(HttpStatusCode.NoContent, (await _admin.PutAsJsonAsync($"/api/atletas/{id}", Atleta(nome: "Roberto", peso: 57.2))).StatusCode);
-        Assert.Equal("Peso Pluma", (await Ler("atletas?busca=Roberto&faixa=Azul")).EnumerateArray().Single().GetProperty("categoria").GetString());
+        Assert.Equal(HttpStatusCode.NoContent, (await _admin.PutAsJsonAsync($"/api/atletas/{id}", Atleta(nome: "Zulmiro", peso: 57.2))).StatusCode);
+        Assert.Equal("Peso Pluma", (await Ler("atletas?busca=Zulmiro&faixa=Azul")).EnumerateArray().Single().GetProperty("categoria").GetString());
         Assert.Equal(HttpStatusCode.NoContent, (await _admin.DeleteAsync($"/api/atletas/{id}")).StatusCode);
         await Erro(await _admin.DeleteAsync($"/api/atletas/{id}"), HttpStatusCode.NotFound);
     }
