@@ -1,0 +1,12 @@
+# Receita para o Render: ele lê este arquivo e cria o site.
+services:
+  - type: web
+    name: jiujitsu-system
+    runtime: docker
+    plan: free
+    healthCheckPath: /saude
+    envVars:
+      - key: ConnectionStrings__Banco   # a conexão do MySQL
+        sync: false
+      - key: Admin__Senha               # a senha do usuário admin
+        sync: false

@@ -1,0 +1,32 @@
+# A cada push, o GitHub compila tudo e roda os testes com um MariaDB de verdade.
+name: Testes
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    services:
+      banco:
+        image: mariadb:11
+        env:
+          MARIADB_ROOT_PASSWORD: teste
+        ports: ["3306:3306"]
+        options: >-
+          --health-cmd="healthcheck.sh --connect --innodb_initialized"
+          --health-interval=5s --health-timeout=5s --health-retries=20
+    env:
+      TESTE_BANCO: Server=127.0.0.1;Port=3306;User=root;Password=teste
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - run: dotnet build console
+      - run: dotnet test testes --logger "console;verbosity=normal"
+      - run: docker build -t jiujitsu .
