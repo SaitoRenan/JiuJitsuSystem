@@ -51,8 +51,8 @@ jobs:
           docker build -t demo -f demo/Dockerfile .
           docker run -d --name demo --memory=512m --memory-swap=512m -p 9001:10000 -e PORT=10000 demo
           for i in $(seq 60); do curl -sf localhost:9001/saude && break; sleep 1; done
-          curl -sf localhost:9001/api/campeonatos | grep -q "Copa de Exemplo" && [ "$(curl -sf localhost:9001/api/atletas | jq length)" = 48 ] || { docker logs demo; exit 1; }
-          curl -sf -c /tmp/c -H "Content-Type: application/json" -d '{"usuario":"visitante","senha":"visitante"}' localhost:9001/api/entrar
+          curl -sf localhost:9001/api/campeonatos | grep -q "Copa de Exemplo" && [ "$(curl -sf localhost:9001/api/atletas | jq length)" = 72 ] || { docker logs demo; exit 1; }
+          curl -sf -c /tmp/c -H "Content-Type: application/json" -d '{"login":"visitante","senha":"visitante"}' localhost:9001/api/entrar
           curl -sf -b /tmp/c -H "Content-Type: application/json" -d '{"nome":"Equipe Teste","professor":"Teste"}' localhost:9001/api/academias
           seq 300 | xargs -P 10 -I{} curl -sf -o /dev/null localhost:9001/api/atletas
           docker stats --no-stream --format "MEMORIA {{.MemUsage}}" demo; docker logs demo 2>&1 | tail -5

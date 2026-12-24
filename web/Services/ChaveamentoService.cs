@@ -4,7 +4,7 @@ using JiuJitsuSystem.Models;
 namespace JiuJitsuSystem.Services;
 
 /// <summary>
-/// Monta a chave de um grupo (mesma categoria e mesma faixa).
+/// Monta a chave de uma categoria.
 /// Só faz conta: não usa banco nem tela, por isso é fácil de testar.
 /// </summary>
 public static class ChaveamentoService
@@ -27,7 +27,7 @@ public static class ChaveamentoService
             for (var posicao = 0; posicao < fase; posicao++)
                 lutas.Add(new Luta
                 {
-                    CampeonatoId = ordem[0].CampeonatoId, CategoriaId = ordem[0].CategoriaId, Faixa = ordem[0].Faixa,
+                    CampeonatoId = ordem[0].CampeonatoId, CategoriaId = ordem[0].CategoriaId,
                     Fase = fase, Posicao = posicao
                 });
 
@@ -47,7 +47,7 @@ public static class ChaveamentoService
 
     /// <summary>A luta para onde vai o vencedor, ou null se esta já é a final.</summary>
     public static Luta? Proxima(Luta luta, IEnumerable<Luta> lutas) =>
-        lutas.FirstOrDefault(l => l.CategoriaId == luta.CategoriaId && l.Faixa == luta.Faixa && l.Fase * 2 == luta.Fase && l.Posicao == luta.Posicao / 2);
+        lutas.FirstOrDefault(l => l.CategoriaId == luta.CategoriaId && l.Fase * 2 == luta.Fase && l.Posicao == luta.Posicao / 2);
 
     /// <summary>Quem vem de uma posição par entra em cima; de posição ímpar, embaixo.</summary>
     public static void ColocarNaProxima(Luta luta, Luta proxima, int? atletaId)

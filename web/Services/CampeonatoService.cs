@@ -1,136 +1,140 @@
-using JiuJitsuSystem.Banco;
 using JiuJitsuSystem.Models;
 using JiuJitsuSystem.Repositories;
 
 namespace JiuJitsuSystem.Services;
 
-/// <summary>As regras do campeonato. O Controller só chama; quem decide se pode é esta classe.</summary>
-public class CampeonatoService(BancoDeDados banco, CampeonatoRepository campeonatos, AtletaRepository atletas)
+/// <summary>Montar o campeonato: dados, dias, categorias e publicar. O Controller só chama; quem decide se pode é esta classe.</summary>
+public class CampeonatoService(CampeonatoRepository campeonatos, CategoriaRepository categorias, InscricaoRepository inscricoes, LutaService lutas, Relogio relogio)
 {
-    public async Task<int> InscreverAsync(int campeonatoId, int[] atletaIds)
+    public async Task<List<Campeonato>> ListarAsync(bool admin) =>
+        (await campeonatos.ListarAsync()).Where(c => c.Publicado || admin).Select(c => c.NoDia(relogio.Hoje)).ToList();
+
+    /// <summary>Rascunho só existe para o administrador.</summary>
+    public async Task<Campeonato> BuscarAsync(int id, bool admin = true)
     {
-        await ExigirInscricoesAbertas(campeonatoId);
-        return await campeonatos.InscreverAsync(campeonatoId, atletaIds);
+        var c = await campeonatos.BuscarAsync(id);
+        return c is not null && (c.Publicado || admin) ? c.NoDia(relogio.Hoje) : throw RegraException.NaoEncontrado("Campeonato");
     }
 
-    public async Task CancelarInscricaoAsync(int campeonatoId, int inscricaoId)
+    public async Task<int> CriarAsync(CampeonatoPedido p) => await campeonatos.CriarAsync(p);
+
+    public async Task AlterarAsync(int id, CampeonatoPedido p)
     {
-        await ExigirInscricoesAbertas(campeonatoId);
-        if (!await campeonatos.CancelarInscricaoAsync(campeonatoId, inscricaoId)) throw RegraException.NaoEncontrado("Atleta inscrito");
+        var c = await BuscarAsync(id);
+        if (c.Publicado) ConferirPix(p.Valor, p.ChavePix, p.Recebedor);
+        await campeonatos.AlterarAsync(id, p);
     }
 
-    public async Task GerarChavesAsync(int campeonatoId, Random? sorteio = null)
+    public async Task PublicarAsync(int id)
     {
-        await ExigirInscricoesAbertas(campeonatoId);
-        var inscritos = await campeonatos.ListarInscricoesAsync(campeonatoId);
-
-        var lutas = inscritos
-            .GroupBy(i => (i.CategoriaId, i.Faixa))
-            .SelectMany(grupo => ChaveamentoService.Montar(grupo.ToList(), sorteio ?? Random.Shared))
-            .ToList();
-        if (lutas.Count == 0) throw new RegraException("Inscreva os atletas antes de gerar as chaves.");
-
-        // Transação: ou grava todas as lutas, ou nenhuma.
-        await using var con = await banco.AbrirAsync();
-        await using var t = await con.BeginTransactionAsync();
-        await campeonatos.GravarLutasAsync(lutas, con, t);
-        await t.CommitAsync();
+        var c = await BuscarAsync(id);
+        if (c.Dias.Count == 0) throw new RegraException("Antes de publicar, escolha os dias do campeonato.");
+        if (c.Categorias == 0) throw new RegraException("Antes de publicar, crie as categorias.");
+        if (c.InscricoesAte > DateOnly.FromDateTime(c.Dias[0].Inicio)) throw new RegraException("As inscrições precisam terminar até o primeiro dia de lutas.");
+        ConferirPix(c.Valor, c.ChavePix, c.Recebedor);
+        await campeonatos.PublicarAsync(id, true);
     }
 
-    public async Task ApagarChavesAsync(int campeonatoId)
+    public async Task DespublicarAsync(int id)
     {
-        var c = await BuscarAsync(campeonatoId);
-        if (c.LutasFeitas > 0) throw new RegraException("Já existem resultados. Desfaça os resultados antes de apagar as chaves.");
-        await campeonatos.ApagarLutasAsync(campeonatoId);
+        await BuscarAsync(id);
+        if ((await inscricoes.DoCampeonatoAsync(id)).Count > 0) throw new RegraException("Já tem atleta inscrito. Ele precisa continuar vendo o campeonato.");
+        await campeonatos.PublicarAsync(id, false);
     }
 
-    public async Task RegistrarResultadoAsync(int lutaId, ResultadoPedido r)
+    private static void ConferirPix(decimal valor, string? chave, string? recebedor)
     {
-        await using var con = await banco.AbrirAsync();
-        await using var t = await con.BeginTransactionAsync();
-        var (luta, proxima) = await AcharAsync(lutaId, con, t);
+        if (valor > 0 && (string.IsNullOrWhiteSpace(chave) || string.IsNullOrWhiteSpace(recebedor)))
+            throw new RegraException("A inscrição é paga. Escreva a chave Pix e o nome de quem recebe.");
+    }
 
-        if (luta.Atleta1Id is null || luta.Atleta2Id is null) throw new RegraException("Esta luta ainda não tem os dois atletas.");
-        if (luta.VencedorId is not null) throw new RegraException("Esta luta já tem resultado. Desfaça antes de mudar.");
-        if (r.VencedorId != luta.Atleta1Id && r.VencedorId != luta.Atleta2Id) throw new RegraException("O vencedor precisa ser um dos dois atletas.", 400);
-        ConferirPontos(luta, r);
+    // ---------- Dias ----------
 
-        luta.VencedorId = r.VencedorId;
-        luta.Metodo = r.Metodo;
-        luta.Pontos1 = r.Pontos1;
-        luta.Pontos2 = r.Pontos2;
-        await campeonatos.AtualizarLutaAsync(luta, con, t);
+    public async Task SalvarDiasAsync(int id, DiaPedido[] dias)
+    {
+        var c = await BuscarAsync(id);
+        if (c.LutasFeitas > 0) throw new RegraException("As lutas já começaram. Não dá mais para mudar os dias.");
+        var ordenados = dias.OrderBy(d => d.Inicio).ToList();
+        if (ordenados.DistinctBy(d => d.Inicio.Date).Count() < dias.Length) throw new RegraException("Tem dois dias com a mesma data.", 400);
 
-        if (proxima is not null)
+        await campeonatos.SalvarDiasAsync(id, ordenados);
+        if (c.TemChaves) await lutas.RefazerCronogramaAsync(id); // as horas previstas mudam junto
+    }
+
+    // ---------- Categorias ----------
+
+    public async Task<int> GerarCategoriasAsync(int id, GerarCategoriasPedido p)
+    {
+        await ExigirSemChaves(id);
+        var novas = TabelaDeCategorias.Montar(id, p);
+        if (novas.Count == 0) throw new RegraException("Nenhuma categoria com essa escolha. Confira se as faixas combinam com as idades.", 400);
+        return await categorias.CriarAsync(novas);
+    }
+
+    public async Task CriarCategoriaAsync(int id, CategoriaPedido c)
+    {
+        await ExigirSemChaves(id);
+        ConferirIdades(c);
+        var criadas = await categorias.CriarAsync([new Categoria
         {
-            ChaveamentoService.ColocarNaProxima(luta, proxima, r.VencedorId);
-            await campeonatos.AtualizarLutaAsync(proxima, con, t);
-        }
-        await t.CommitAsync();
+            CampeonatoId = id, Nome = c.Nome, Classe = c.Classe, Sexo = c.Sexo, Faixa = c.Faixa, IdadeMin = c.IdadeMin, IdadeMax = c.IdadeMax,
+            PesoMax = c.PesoMax, Absoluto = c.Absoluto, Minutos = c.Minutos
+        }]);
+        if (criadas == 0) throw new RegraException("Já existe uma categoria com esse nome e essa faixa.");
     }
 
-    public async Task DesfazerResultadoAsync(int lutaId)
+    public async Task AlterarCategoriaAsync(int categoriaId, CategoriaPedido p)
     {
-        await using var con = await banco.AbrirAsync();
-        await using var t = await con.BeginTransactionAsync();
-        var (luta, proxima) = await AcharAsync(lutaId, con, t);
-
-        if (luta.VencedorId is null || luta.Metodo == "BYE") throw new RegraException("Esta luta não tem resultado para desfazer.");
-        if (proxima?.VencedorId is not null) throw new RegraException("O vencedor já lutou de novo. Desfaça primeiro a luta seguinte.");
-
-        luta.VencedorId = null;
-        luta.Metodo = null;
-        luta.Pontos1 = luta.Pontos2 = null;
-        await campeonatos.AtualizarLutaAsync(luta, con, t);
-
-        if (proxima is not null)
-        {
-            ChaveamentoService.ColocarNaProxima(luta, proxima, null);
-            await campeonatos.AtualizarLutaAsync(proxima, con, t);
-        }
-        await t.CommitAsync();
+        await ExigirSemChaves((await BuscarCategoriaAsync(categoriaId)).CampeonatoId);
+        ConferirIdades(p);
+        await categorias.AlterarAsync(categoriaId, p);
     }
 
-    public async Task<Campeonato> BuscarAsync(int id) => await campeonatos.BuscarAsync(id) ?? throw RegraException.NaoEncontrado("Campeonato");
-
-    /// <summary>Um campeonato já começado, para o site não abrir vazio.</summary>
-    public async Task CriarExemploAsync()
+    public async Task ApagarCategoriaAsync(int categoriaId)
     {
-        var sorteio = new Random(7);
-        var id = await campeonatos.CriarAsync(new CampeonatoPedido("Copa de Exemplo", "Ji-Paraná", new DateOnly(2026, 12, 12)));
-        await campeonatos.InscreverAsync(id, (await atletas.ListarAsync(null, null, null)).Select(a => a.Id).ToArray());
-        await GerarChavesAsync(id, sorteio);
-
-        // Decide as lutas fase por fase, mas deixa algumas finais em aberto.
-        for (var fase = 8; fase >= 1; fase /= 2)
-            foreach (var luta in (await campeonatos.ListarLutasAsync(id)).Where(l => l.Fase == fase && l.Atleta1Id != null && l.Atleta2Id != null && l.VencedorId == null))
-            {
-                if (fase == 1 && luta.Id % 3 == 0) continue;
-                var primeiro = sorteio.Next(2) == 0;
-                var porPontos = sorteio.Next(2) == 0;
-                int maior = sorteio.Next(2, 9), menor = sorteio.Next(0, 2);
-                await RegistrarResultadoAsync(luta.Id, new ResultadoPedido((primeiro ? luta.Atleta1Id : luta.Atleta2Id)!.Value,
-                    porPontos ? "Pontos" : "Finalização", porPontos ? primeiro ? maior : menor : null, porPontos ? primeiro ? menor : maior : null));
-            }
+        var c = await BuscarCategoriaAsync(categoriaId);
+        await ExigirSemChaves(c.CampeonatoId);
+        if (c.Inscritos > 0) throw new RegraException("Tem atleta inscrito nela. Junte com outra categoria.");
+        await categorias.ApagarAsync(categoriaId);
     }
 
-    private async Task ExigirInscricoesAbertas(int campeonatoId)
+    public async Task<int> ApagarVaziasAsync(int id)
     {
-        if ((await BuscarAsync(campeonatoId)).TemChaves) throw new RegraException("As chaves já foram geradas. Apague as chaves para mudar as inscrições.");
+        var c = await BuscarAsync(id);
+        await ExigirSemChaves(id);
+        if (c.Situacao is "Rascunho" or "Inscrições abertas") throw new RegraException("Espere as inscrições terminarem. Ainda pode entrar alguém.");
+        return await categorias.ApagarVaziasAsync(id);
     }
 
-    private async Task<(Luta Luta, Luta? Proxima)> AcharAsync(int lutaId, System.Data.IDbConnection con, System.Data.IDbTransaction t)
+    /// <summary>Quando só uma pessoa se inscreve, a organização junta a categoria com a vizinha para ela ter luta.</summary>
+    public async Task JuntarAsync(int origemId, int destinoId)
     {
-        var chave = await campeonatos.TravarChaveAsync(lutaId, con, t);
-        var luta = chave.FirstOrDefault(l => l.Id == lutaId) ?? throw RegraException.NaoEncontrado("Luta");
-        return (luta, ChaveamentoService.Proxima(luta, chave));
+        var origem = await BuscarCategoriaAsync(origemId);
+        var destino = await BuscarCategoriaAsync(destinoId);
+        await ExigirSemChaves(origem.CampeonatoId);
+        if (origemId == destinoId || origem.CampeonatoId != destino.CampeonatoId) throw new RegraException("Escolha outra categoria deste campeonato.", 400);
+        if (origem.Sexo != destino.Sexo || origem.Absoluto != destino.Absoluto) throw new RegraException("Só dá para juntar categorias do mesmo tipo: masculino com masculino, absoluto com absoluto.", 400);
+        await categorias.JuntarAsync(origemId, destinoId);
     }
 
-    private static void ConferirPontos(Luta luta, ResultadoPedido r)
+    public async Task MudarDiaAsync(int id, DiaDaClassePedido p)
     {
-        int p1 = r.Pontos1 ?? 0, p2 = r.Pontos2 ?? 0;
-        var venceuOPrimeiro = r.VencedorId == luta.Atleta1Id;
-        if (r.Metodo == "Pontos" && (venceuOPrimeiro ? p1 <= p2 : p2 <= p1)) throw new RegraException("Por pontos, o vencedor precisa ter mais pontos.", 400);
-        if (r.Metodo is "Vantagens" or "Decisão" && p1 != p2) throw new RegraException($"Por {r.Metodo.ToLower()}, os pontos precisam estar empatados.", 400);
+        var c = await BuscarAsync(id);
+        if (c.LutasFeitas > 0) throw new RegraException("As lutas já começaram. Não dá mais para mudar os dias.");
+        if (c.Dias.All(d => d.Id != p.DiaId)) throw new RegraException("Escolha um dia deste campeonato.", 400);
+        await categorias.MudarDiaAsync(id, p);
+        if (c.TemChaves) await lutas.RefazerCronogramaAsync(id);
+    }
+
+    private async Task<Categoria> BuscarCategoriaAsync(int id) => await categorias.BuscarAsync(id) ?? throw RegraException.NaoEncontrado("Categoria");
+
+    private async Task ExigirSemChaves(int id)
+    {
+        if ((await BuscarAsync(id)).TemChaves) throw new RegraException("As chaves já foram geradas. Apague as chaves para mudar as categorias.");
+    }
+
+    private static void ConferirIdades(CategoriaPedido c)
+    {
+        if (c.IdadeMax < c.IdadeMin) throw new RegraException("A idade máxima precisa ser maior que a mínima.", 400);
     }
 }

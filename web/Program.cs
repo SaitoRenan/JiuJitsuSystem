@@ -1,5 +1,6 @@
 using System.Threading.RateLimiting;
 using JiuJitsuSystem.Banco;
+using JiuJitsuSystem.Controllers;
 using JiuJitsuSystem.Repositories;
 using JiuJitsuSystem.Services;
 using Microsoft.AspNetCore.Diagnostics;
@@ -13,11 +14,18 @@ BancoDeDados.ConfigurarDapper();
 // O ASP.NET cria cada peça e entrega para quem pede no construtor (injeção de dependência).
 builder.Services.AddSingleton(new BancoDeDados(builder.Configuration.GetConnectionString("Banco")
     ?? throw new InvalidOperationException("Falta a conexão com o banco: ConnectionStrings:Banco.")));
+builder.Services.AddSingleton<Relogio>();
 builder.Services.AddSingleton<AcademiaRepository>();
 builder.Services.AddSingleton<AtletaRepository>();
 builder.Services.AddSingleton<CampeonatoRepository>();
-builder.Services.AddSingleton<CampeonatoService>();
+builder.Services.AddSingleton<CategoriaRepository>();
+builder.Services.AddSingleton<InscricaoRepository>();
+builder.Services.AddSingleton<LutaRepository>();
 builder.Services.AddSingleton<UsuarioService>();
+builder.Services.AddSingleton<LutaService>();
+builder.Services.AddSingleton<InscricaoService>();
+builder.Services.AddSingleton<CampeonatoService>();
+builder.Services.AddSingleton<ExemploService>();
 builder.Services.AddSingleton<BancoInicial>();
 builder.Services.AddSingleton<PrimeiroUso>();
 
@@ -36,6 +44,13 @@ builder.Services.AddAuthentication("Cookies").AddCookie("Cookies", o =>
     o.Cookie.SameSite = SameSiteMode.Strict; // outro site não consegue usar o seu login
     o.ExpireTimeSpan = TimeSpan.FromDays(7);
     o.Events.OnRedirectToLogin = c => Results.Json(new { erro = "Entre para fazer isso." }, statusCode: 401).ExecuteAsync(c.HttpContext);
+    o.Events.OnRedirectToAccessDenied = c => Results.Json(new { erro = "A sua conta não pode fazer isso." }, statusCode: 403).ExecuteAsync(c.HttpContext);
+    // A cada pedido, confere se a conta ainda existe. Conta apagada pelo administrador sai na hora.
+    o.Events.OnValidatePrincipal = async c =>
+    {
+        var u = await c.HttpContext.RequestServices.GetRequiredService<UsuarioService>().BuscarAsync(c.Principal!.Id());
+        if (u is null || !c.Principal!.IsInRole(u.Papel)) c.RejectPrincipal();
+    };
 });
 builder.Services.AddAuthorization();
 builder.Services.AddRateLimiter(o =>
@@ -55,7 +70,7 @@ app.UseExceptionHandler(e => e.Run(async c =>
     var (status, texto) = c.Features.Get<IExceptionHandlerFeature>()?.Error switch
     {
         RegraException r => (r.Status, r.Message),
-        MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry } => (409, "Já existe um cadastro com esse nome."),
+        MySqlException { ErrorCode: MySqlErrorCode.DuplicateKeyEntry } => (409, "Isso já está cadastrado."),
         MySqlException { ErrorCode: MySqlErrorCode.RowIsReferenced2 or MySqlErrorCode.RowIsReferenced } => (409, "Não dá para apagar: ainda está sendo usado em outro cadastro."),
         MySqlException { ErrorCode: MySqlErrorCode.NoReferencedRow2 or MySqlErrorCode.NoReferencedRow } => (400, "Escolha uma academia da lista."),
         _ => (500, "O servidor falhou. Tente de novo.")

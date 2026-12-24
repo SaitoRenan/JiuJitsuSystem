@@ -1,39 +1,74 @@
-import { ler, criar, apagar } from './api.js';
-import { $, esc, faixa, dataBr, kg, opcoes, cinto, barraDeFaixas, seEntrou, avisar, abrirFormulario, confirmar, recarregar } from './util.js';
+import { ler, apagar } from './api.js';
+import { $, esc, faixa, periodo, dataBr, hora, diaDaSemana, dinheiro, limite, plural, opcoes, cinto, barraDeFaixas, agruparPor, semAcento, ligar, seAdmin, seMesa, confirmar, copiar, recarregar } from './util.js';
 import { abaLutas, agrupar, deVerdade, pronta, nomeDaFase, comoFoi, ligarResultados } from './lutas.js';
 
-// Tela de um campeonato, com quatro abas. O endereço guarda tudo: #campeonato/1/chaves/4-Azul
-export async function telaCampeonato(id, aba = 'chaves', grupo) {
+// Tela de um campeonato, a parte que todo mundo vê. O endereço guarda tudo: #campeonato/1/chaves/40
+export async function telaCampeonato(id, aba, categoriaId) {
     const c = await ler(`campeonatos/${id}`);
-    const abas = [['lutas', 'Lutas'], ['chaves', 'Chaves'], ['inscritos', `Inscritos (${c.inscritos})`], ['podio', 'Pódio']];
+    const abas = [['sobre', 'Informações'], ['inscritos', 'Inscritos'], ...(c.temChaves ? [['lutas', 'Lutas'], ['chaves', 'Chaves'], ['podio', 'Pódio']] : [])];
+    if (!abas.some(([k]) => k === aba)) aba = c.temChaves ? 'lutas' : 'sobre';
 
     $('#tela').innerHTML = `
         <header class="tatame">
             <a class="voltar" href="#campeonatos">Todos os campeonatos</a>
             <h1>${esc(c.nome)}</h1>
-            <p>${esc(c.cidade)}, ${dataBr(c.data)}. ${c.inscritos} atletas. ${c.situacao}.</p>
+            <p>${esc(c.cidade)}, ${periodo(c)}. ${plural(c.inscritos, 'atleta', 'atletas')}. ${c.situacao}.</p>
             ${c.temChaves ? `<div class="andamento">${cinto(c.lutasFeitas, c.lutas)}<b>${c.lutasFeitas} de ${c.lutas} lutas</b></div>` : ''}
-            <div class="acoes" id="acoes"></div>
+            <div class="acoes">${c.situacao === 'Inscrições abertas' ? `<a class="botao" href="#inscrever/${id}">Fazer inscrição</a>` : ''}${seAdmin(`<a class="botao claro" href="#organizar/${id}">Organizar</a>`)}${seMesa(c.temChaves ? `<a class="botao claro" href="#mesa/${id}">Abrir a mesa</a>` : '')}</div>
         </header>
         <nav class="abas" aria-label="Partes do campeonato">${abas.map(([k, nome]) => `<a href="#campeonato/${id}/${k}" ${k === aba ? 'aria-current="page"' : ''}>${nome}</a>`).join('')}</nav>
         <div id="parte"></div>`;
 
-    await ({ lutas: abaLutas, chaves: abaChaves, inscritos: abaInscritos, podio: abaPodio }[aba] ?? abaChaves)(c, grupo);
+    await { sobre: abaSobre, inscritos: abaInscritos, lutas: abaLutas, chaves: abaChaves, podio: abaPodio }[aba](c, categoriaId);
+}
+
+// ---------- Informações ----------
+async function abaSobre(c) {
+    const categorias = await ler(`campeonatos/${c.id}/categorias`);
+    const classes = agruparPor(categorias, g => `${g.classe} ${g.sexo.toLowerCase()}`);
+    const whats = c.contato.replace(/\D/g, '');
+    $('#parte').innerHTML = `
+        <dl class="dados">
+            <div><dt>${c.dias.length > 1 ? 'Dias' : 'Dia'}</dt><dd>${c.dias.map(d => `${diaDaSemana(d.inicio)}, ${dataBr(d.inicio)}, às ${hora(d.inicio)}`).join('<br>') || 'A definir'}</dd></div>
+            <div><dt>Onde</dt><dd>${esc(c.local || c.cidade)}</dd></div>
+            <div><dt>Inscrições até</dt><dd>${dataBr(c.inscricoesAte)}</dd></div>
+            <div><dt>Valor</dt><dd>${c.valor ? `${dinheiro(c.valor)} por categoria` : 'De graça'}</dd></div>
+            ${whats ? `<div><dt>Dúvidas</dt><dd><a href="https://wa.me/${whats.length <= 11 ? '55' : ''}${whats}" target="_blank" rel="noopener">WhatsApp ${esc(c.contato)}</a></dd></div>` : ''}
+        </dl>
+        ${c.descricao ? `<section><h2>O que você precisa saber</h2><div class="texto">${esc(c.descricao).split(/\n\s*\n/).map(p => `<p>${p.replace(/\n/g, '<br>')}</p>`).join('')}</div></section>` : ''}
+        <section><h2>Categorias</h2><p class="leve">A idade conta pelo ano: vale quantos anos o atleta faz em ${(c.inicio ?? c.inscricoesAte).slice(0, 4)}.</p>
+            <div class="gavetas">${[...classes].map(([nome, lista]) => `<details><summary><b>${esc(nome)}</b><span class="leve">${lista[0].idadeMax ? `${lista[0].idadeMin} a ${lista[0].idadeMax} anos` : `${lista[0].idadeMin} anos ou mais`}</span></summary>
+                ${[...agruparPor(lista, g => g.faixa)].map(([f, pesos]) => `<div class="pesos">${faixa(f)}<ul>${pesos.map(g => `<li>${esc(g.nome.split(', ').at(-1))} <span class="leve">${g.absoluto ? '' : limite(g)}</span></li>`).join('')}</ul></div>`).join('')}</details>`).join('') || '<p class="leve">A organização ainda vai publicar as categorias.</p>'}</div></section>`;
+}
+
+// ---------- Inscritos: a lista de checagem ----------
+async function abaInscritos(c) {
+    const inscritos = (await ler(`campeonatos/${c.id}/inscricoes`)).filter(i => (i.pagamento ?? 'Confirmado') === 'Confirmado');
+    if (!inscritos.length) {
+        $('#parte').innerHTML = '<div class="vazio"><p>Ainda não tem ninguém confirmado.</p></div>';
+        return;
+    }
+    $('#parte').innerHTML = `
+        <p class="leve">${c.situacao === 'Inscrições abertas' ? `Achou o seu nome na categoria errada? Corrija em "Minhas lutas" até ${dataBr(c.inscricoesAte)}.` : 'Só aparece aqui quem está com a inscrição confirmada.'}</p>
+        ${barraDeFaixas(inscritos)}
+        <label class="procurar">Procurar<input type="search" id="quem" placeholder="Atleta, academia ou categoria"></label>
+        <div id="grupos" class="medalhas"></div>`;
+    const mostrar = () => {
+        const texto = semAcento($('#quem').value.trim());
+        const vistos = inscritos.filter(i => semAcento(`${i.atleta} ${i.academia} ${i.categoria} ${i.faixa}`).includes(texto));
+        $('#grupos').innerHTML = [...agruparPor(vistos, i => i.categoriaId).values()].sort((a, b) => a[0].categoria.localeCompare(b[0].categoria)).map(g => `
+            <article><div class="amarra ${g[0].faixa}"><h3>${esc(g[0].categoria)}</h3></div>${g.map(i => `<div class="inscrito ${i.desclassificado ? 'fora' : ''}"><a class="nome" href="#atleta/${i.atletaId}">${esc(i.atleta)}</a><small>${esc(i.academia)}${i.desclassificado ? ', passou do peso' : ''}</small></div>`).join('')}</article>`).join('') || '<p>Ninguém com esse nome.</p>';
+    };
+    $('#quem').oninput = mostrar;
+    mostrar();
 }
 
 // ---------- Chaves ----------
-async function abaChaves(c, grupo) {
-    if (!c.temChaves) {
-        $('#parte').innerHTML = `<div class="vazio"><p>${c.inscritos ? `As chaves ainda não foram geradas. São ${c.inscritos} atletas inscritos.` : 'Nenhum atleta inscrito ainda.'}</p>
-            ${seEntrou(c.inscritos ? '<button id="gerar">Gerar chaves</button>' : `<a class="botao" href="#campeonato/${c.id}/inscritos">Inscrever atletas</a>`)}</div>`;
-        $('#gerar')?.addEventListener('click', () => gerar(c));
-        return;
-    }
-
+async function abaChaves(c, categoriaId) {
     const lutas = await ler(`campeonatos/${c.id}/lutas`);
     const grupos = agrupar(lutas);
-    const atual = grupos.find(g => g.chave === grupo) ?? grupos.find(g => g.lutas.some(pronta)) ?? grupos[0];
-    const link = g => `#campeonato/${c.id}/chaves/${g.chave}`;
+    const atual = grupos.find(g => g.id == categoriaId) ?? maior(grupos.filter(g => g.lutas.some(pronta))) ?? maior(grupos);
+    const link = g => `#campeonato/${c.id}/chaves/${g.id}`;
 
     $('#parte').innerHTML = `
         <div class="chaveamento">
@@ -41,32 +76,32 @@ async function abaChaves(c, grupo) {
                 <a href="${link(g)}" ${g === atual ? 'aria-current="page"' : ''}><b>${esc(g.categoria)}</b>${faixa(g.faixa)}<small>${andamento(g)}</small></a>`).join('')}</nav>
             <label class="so-celular">Categoria<select id="trocar">${opcoes(grupos.map(g => [link(g), `${g.categoria}, ${g.faixa}: ${andamento(g)}`]), link(atual))}</select></label>
             <section>
-                <div class="amarra ${atual.faixa}"><h2>${esc(atual.categoria)}, ${atual.faixa}</h2><button class="mini" id="imprimir">Imprimir</button></div>
+                <div class="amarra ${atual.faixa}"><h2>${esc(atual.categoria)}, ${atual.faixa}</h2></div>
+                <div class="acoes"><button class="claro mini" id="compartilhar">Copiar link</button><button class="claro mini" id="imprimir">Imprimir</button></div>
                 <div class="chave" tabindex="0" aria-label="Chave de ${esc(atual.categoria)}, faixa ${atual.faixa}">${atual.fases.map(fase => `
                     <div class="fase"><h3>${nomeDaFase(fase[0].fase)}</h3><div class="lutas">${fase.map(l => `<div class="lugar">${cartao(l)}</div>`).join('')}</div></div>`).join('')}${campeao(atual)}</div>
             </section>
         </div>`;
 
+    $('.grupos [aria-current]')?.scrollIntoView({ block: 'nearest' });
     $('#trocar').onchange = e => { location.hash = e.target.value; };
     $('#imprimir').onclick = () => print();
+    $('#compartilhar').onclick = () => copiar(location.origin + location.pathname + link(atual), 'Link copiado. Agora é só colar na conversa.');
     ligarResultados(lutas);
     seguirAtleta();
-    for (const b of document.querySelectorAll('[data-desfazer]')) b.onclick = () => confirmar('Desfazer resultado?', 'O vencedor sai da fase seguinte.', 'Desfazer', async () => {
-        await apagar(`lutas/${b.dataset.desfazer}/resultado`);
-        recarregar();
-    });
-
-    $('#acoes').innerHTML = seEntrou(c.lutasFeitas ? '' : '<button class="perigo" id="apagar-chaves">Apagar chaves</button>');
-    $('#apagar-chaves')?.addEventListener('click', () => confirmar('Apagar as chaves?', 'As inscrições continuam. Depois você pode gerar um sorteio novo.', 'Apagar chaves', async () => {
-        await apagar(`campeonatos/${c.id}/chaves`);
+    ligar('desfazer', id => confirmar('Desfazer resultado?', 'O vencedor sai da fase seguinte.', 'Desfazer', async () => {
+        await apagar(`lutas/${id}/resultado`);
         recarregar();
     }));
 }
 
+// Sem categoria no endereço, abre a chave com mais lutas.
+const maior = grupos => grupos.reduce((a, b) => a && a.lutas.length >= b.lutas.length ? a : b, undefined);
+
 // O último quadro da chave: quem ganhou a final.
 function campeao(g) {
-    const final = g.lutas.at(-1), nome = final.vencedorId === final.atleta1Id ? final.atleta1 : final.atleta2;
-    return `<div class="fase fim"><h3>Campeão</h3><div class="lutas"><div class="lugar"><div class="campeao ${final.vencedorId ? '' : 'falta'}">${final.vencedorId ? `<b>${esc(nome)}</b><small>${esc(final.vencedorId === final.atleta1Id ? final.academia1 : final.academia2)}</small>` : '<span>A definir</span>'}</div></div></div></div>`;
+    const final = g.lutas.at(-1), n = final.vencedorId === final.atleta1Id ? 1 : 2;
+    return `<div class="fase fim"><h3>${g.lutas[0].categoria.includes('feminino') ? 'Campeã' : 'Campeão'}</h3><div class="lutas"><div class="lugar"><div class="campeao ${final.vencedorId ? '' : 'falta'}">${final.vencedorId ? `<b>${esc(final[`atleta${n}`])}</b><small>${esc(final[`academia${n}`])}</small>` : '<span>A definir</span>'}</div></div></div></div>`;
 }
 
 // Passar o mouse em um atleta destaca o caminho dele na chave inteira.
@@ -86,56 +121,12 @@ function cartao(l) {
     const lutador = n => {
         const id = l[`atleta${n}Id`], resultado = !l.vencedorId ? '' : l.vencedorId === id ? 'venceu' : 'perdeu';
         if (!id) return `<div class="lutador"><span class="leve">${l.metodo === 'BYE' ? 'Sem adversário' : 'A definir'}</span></div>`;
-        return `<div class="lutador ${resultado}" data-atleta="${id}"><a href="#atleta/${id}">${esc(l[`atleta${n}`])}</a><small>${esc(l[`academia${n}`])}</small>${l[`pontos${n}`] != null ? `<b>${l[`pontos${n}`]}</b>` : ''}</div>`;
+        return `<div class="lutador ${resultado}" data-atleta="${id}"><a href="#atleta/${id}">${esc(l[`atleta${n}`])}</a><small>${esc(l[`academia${n}`])}${l[`fora${n}`] ? ', passou do peso' : ''}</small>${deVerdade(l) && (l.vencedorId || l.comecou) ? `<b>${l[`pontos${n}`]}</b>` : ''}</div>`;
     };
     const pe = l.metodo === 'BYE' ? 'Avança sem lutar'
-        : l.vencedorId ? `<span>${esc(comoFoi(l))}</span>${seEntrou(`<button class="claro mini" data-desfazer="${l.id}">Desfazer</button>`)}`
-        : pronta(l) ? `<span>Pronta para lutar</span>${seEntrou(`<button class="mini" data-resultado="${l.id}">Resultado</button>`)}` : '';
-    return `<article class="luta ${pronta(l) ? 'pronta' : ''}">${lutador(1)}${lutador(2)}${pe ? `<div class="pe">${pe}</div>` : ''}</article>`;
-}
-
-const gerar = c => confirmar('Gerar as chaves?', `São ${c.inscritos} atletas. O sorteio separa quem é da mesma academia. Depois disso, as inscrições fecham.`, 'Gerar chaves', async () => {
-    await criar(`campeonatos/${c.id}/chaves`);
-    if (location.hash.endsWith('/chaves')) recarregar(); else location.hash = `campeonato/${c.id}/chaves`;
-});
-
-// ---------- Inscritos ----------
-async function abaInscritos(c) {
-    const inscritos = await ler(`campeonatos/${c.id}/inscricoes`);
-    const abertas = !c.temChaves;
-
-    $('#acoes').innerHTML = seEntrou(`${abertas ? '<button id="inscrever">Inscrever atletas</button>' : ''}${abertas && inscritos.length ? '<button id="gerar" class="claro">Gerar chaves</button>' : ''}<button class="perigo" id="apagar">Apagar campeonato</button>`);
-    $('#parte').innerHTML = inscritos.length ? `
-        ${barraDeFaixas(inscritos)}
-        <div class="rolar"><table>
-            <thead><tr><th>Atleta</th><th>Faixa</th><th>Categoria</th><th class="num some">Peso</th><th class="some">Academia</th>${seEntrou(abertas ? '<th></th>' : '')}</tr></thead>
-            <tbody>${inscritos.map(i => `<tr><td><a class="nome" href="#atleta/${i.atletaId}">${esc(i.atleta)}</a></td><td>${faixa(i.faixa)}</td><td>${esc(i.categoria)}</td><td class="num some">${kg(i.peso)}</td><td class="some">${esc(i.academia)}</td>
-                ${seEntrou(abertas ? `<td><div class="acoes"><button class="claro mini" data-tirar="${i.id}">Tirar</button></div></td>` : '')}</tr>`).join('')}</tbody>
-        </table></div>` : '<div class="vazio"><p>Nenhum atleta inscrito ainda.</p></div>';
-
-    $('#gerar')?.addEventListener('click', () => gerar(c));
-    $('#inscrever')?.addEventListener('click', () => inscrever(c, inscritos));
-    $('#apagar')?.addEventListener('click', () => confirmar('Apagar o campeonato?', 'As inscrições, as chaves e os resultados dele somem. Não dá para voltar.', 'Apagar campeonato', async () => {
-        await apagar(`campeonatos/${c.id}`);
-        location.hash = 'campeonatos';
-    }));
-    for (const b of document.querySelectorAll('[data-tirar]')) b.onclick = () => apagar(`campeonatos/${c.id}/inscricoes/${b.dataset.tirar}`).then(recarregar, e => avisar(e.message));
-}
-
-async function inscrever(c, inscritos) {
-    const ja = new Set(inscritos.map(i => i.atletaId));
-    const livres = (await ler('atletas')).filter(a => !ja.has(a.id));
-    if (!livres.length) return avisar('Todos os atletas já estão inscritos.');
-
-    abrirFormulario('Inscrever atletas', `
-        <label class="opcao"><input type="checkbox" id="todos">Todos os ${livres.length}</label>
-        <div class="escolher">${livres.map(a => `<label class="opcao"><input type="checkbox" name="atleta" value="${a.id}"><span>${esc(a.nome)}<br><small>${a.faixa}, ${kg(a.peso)}, ${esc(a.academia)}</small></span></label>`).join('')}</div>`,
-        'Inscrever', async f => {
-            const { inscritos } = await criar(`campeonatos/${c.id}/inscricoes`, { atletaIds: f.getAll('atleta').map(Number) });
-            avisar(`${inscritos} ${inscritos === 1 ? 'atleta inscrito' : 'atletas inscritos'}.`);
-            recarregar();
-        });
-    $('#todos').onchange = e => document.querySelectorAll('[name=atleta]').forEach(x => { x.checked = e.target.checked; });
+        : l.vencedorId ? `<span>${esc(comoFoi(l))}</span>${seMesa(`<button class="claro mini" data-desfazer="${l.id}">Desfazer</button>`)}`
+        : `<span>${l.comecou ? 'Lutando agora' : `Tatame ${l.tatame}, ${hora(l.previsto)}`}</span>${pronta(l) ? seMesa(`<button class="mini" data-resultado="${l.id}">Resultado</button>`) : ''}`;
+    return `<article class="luta ${pronta(l) ? 'pronta' : ''}">${lutador(1)}${lutador(2)}<div class="pe">${pe}</div></article>`;
 }
 
 // ---------- Pódio ----------
@@ -145,17 +136,16 @@ async function abaPodio(c) {
         $('#parte').innerHTML = '<div class="vazio"><p>As medalhas aparecem aqui conforme as lutas terminam.</p></div>';
         return;
     }
-    const grupos = Map.groupBy(medalhas, m => `${m.categoria}|${m.faixa}`);
-    const maior = ranking[0].pontos || 1;
+    const topo = ranking[0].pontos || 1;
     $('#parte').innerHTML = `
         <section class="palco" aria-label="As três melhores academias">${[1, 0, 2].map(i => ranking[i] ? `
             <div class="degrau lugar${i + 1}"><b>${esc(ranking[i].academia)}</b><span>${ranking[i].pontos} pontos</span><i>${i + 1}</i></div>` : '').join('')}</section>
         <section><h2>Todas as academias</h2>
             <div class="ranking">${ranking.map((r, i) => `<div><span class="num">${i + 1}</span><b>${esc(r.academia)}</b>
-                <span class="barra"><i style="width:${r.pontos / maior * 100}%"></i></span><strong>${r.pontos}</strong>
+                <span class="barra"><i style="width:${r.pontos / topo * 100}%"></i></span><strong>${r.pontos}</strong>
                 <small>${r.ouro} de ouro, ${r.prata} de prata, ${r.bronze} de bronze</small></div>`).join('')}</div>
             <p class="leve">Ouro vale 9, prata 3 e bronze 1. Ouro sem luta não dá ponto.</p></section>
-        <section><h2>Medalhas por categoria</h2><div class="medalhas">${[...grupos.values()].map(g => `
+        <section><h2>Medalhas por categoria</h2><div class="medalhas">${[...agruparPor(medalhas, m => m.categoriaId).values()].map(g => `
             <article><div class="amarra ${g[0].faixa}"><h3>${esc(g[0].categoria)}</h3></div>${g.map(m => `
-                <div class="medalha ${m.tipo}"><b>${esc(m.atleta)}</b><small>${m.tipo}, ${esc(m.academia)}</small></div>`).join('')}</article>`).join('')}</div></section>`;
+                <div class="medalha ${m.tipo}"><a class="nome" href="#atleta/${m.atletaId}">${esc(m.atleta)}</a><small>${m.tipo}, ${esc(m.academia)}</small></div>`).join('')}</article>`).join('')}</div></section>`;
 }

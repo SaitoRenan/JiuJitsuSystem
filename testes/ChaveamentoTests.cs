@@ -8,7 +8,7 @@ public class ChaveamentoTests
 {
     // Cria n atletas; academias[i] diz de qual academia é o atleta i.
     private static List<Inscricao> Grupo(params int[] academias) => academias
-        .Select((academia, i) => new Inscricao { AtletaId = i + 1, AcademiaId = academia, CampeonatoId = 1, CategoriaId = 4, Faixa = "Azul" })
+        .Select((academia, i) => new Inscricao { AtletaId = i + 1, AcademiaId = academia, CampeonatoId = 1, CategoriaId = 4 })
         .ToList();
 
     private static List<Inscricao> Grupo(int quantos) => Grupo(Enumerable.Range(1, quantos).ToArray());
