@@ -4,6 +4,8 @@
 
 A web system that runs a Brazilian Jiu-Jitsu championship: registration, weight categories, brackets, results and podium. Built with C#, ASP.NET Core and MySQL.
 
+**[Open the live demo](https://jiujitsu-system.onrender.com)**. It runs on a free plan, so the first visit can take about a minute. The demo is read-only and always starts with the sample data.
+
 It started as a console application, which is still here in [`console/`](console).
 
 ![Bracket of the Peso Leve, blue belt category](docs/chave.png)
@@ -44,6 +46,7 @@ web/
 ├── Controllers/   API addresses
 └── wwwroot/       the screens
 testes/            automated tests
+demo/              image of the online demo: the site and the database together
 console/           the original console version
 docs/              screenshots and the guide (Portuguese)
 ```
@@ -68,7 +71,9 @@ dotnet test testes
 
 ## Deploy
 
-The `Dockerfile` works on any host that runs containers, and [`render.yaml`](render.yaml) is ready for Render. Two settings are required:
+The online demo uses [`demo/Dockerfile`](demo/Dockerfile), which brings its own database and loses changes when it restarts.
+
+For real use, the `Dockerfile` in the root works on any host that runs containers, and [`render.yaml`](render.yaml) is ready for Render. Two settings are required:
 
 | Variable | Value |
 | --- | --- |
