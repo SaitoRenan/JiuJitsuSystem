@@ -383,6 +383,11 @@ dialog form { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; }
 #aviso { position: fixed; bottom: 22px; left: 16px; right: 16px; margin: auto; width: fit-content; max-width: 460px; background: var(--tinta); color: #fff; padding: 12px 18px; border-radius: 8px; opacity: 0; pointer-events: none; transition: opacity .15s; }
 #aviso.mostra { opacity: 1; }
 
+/* Menu comprido em tela média: ele desce para uma linha só dele */
+@media (max-width: 1100px) {
+    .topo:has(nav a:nth-child(5)) nav { order: 3; flex-basis: 100%; margin: 0 -12px; }
+    .topo:has(nav a:nth-child(5)) .marca { flex: 1; }
+}
 @media (max-width: 860px) {
     .chaveamento, .dois { grid-template-columns: minmax(0, 1fr); }
     .grupos { display: none; }
