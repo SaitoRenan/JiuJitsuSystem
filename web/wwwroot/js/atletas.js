@@ -1,9 +1,11 @@
 import { ler, criar, alterar, apagar } from './api.js';
-import { $, esc, faixa, kg, opcoes, FAIXAS, seEntrou, avisar, abrirFormulario, confirmar } from './util.js';
+import { $, esc, faixa, kg, opcoes, FAIXAS, barraDeFaixas, seEntrou, avisar, abrirFormulario, confirmar } from './util.js';
 
 const filtro = { busca: '', faixa: '', academiaId: '' };
 
-export async function telaAtletas() {
+// O endereço pode trazer a academia: #atletas/3 abre só com os atletas da academia 3.
+export async function telaAtletas(academiaId) {
+    if (academiaId) Object.assign(filtro, { busca: '', faixa: '', academiaId });
     const academias = await ler('academias');
     const lista = academias.map(a => [a.id, a.nome]);
 
@@ -30,10 +32,11 @@ async function mostrar(academias) {
 
     $('#lista').innerHTML = atletas.length ? `
         <p class="leve">${atletas.length} ${atletas.length === 1 ? 'atleta' : 'atletas'}</p>
+        ${barraDeFaixas(atletas)}
         <div class="rolar"><table>
             <thead><tr><th>Nome</th><th>Faixa</th><th class="num some">Idade</th><th class="num">Peso</th><th class="some">Categoria</th><th class="some">Academia</th>${seEntrou('<th></th>')}</tr></thead>
             <tbody>${atletas.map(a => `<tr>
-                <td><b>${esc(a.nome)}</b></td><td>${faixa(a.faixa)}</td><td class="num some">${a.idade}</td><td class="num">${kg(a.peso)}</td><td class="some">${esc(a.categoria)}</td><td class="some">${esc(a.academia)}</td>
+                <td><a class="nome" href="#atleta/${a.id}">${esc(a.nome)}</a></td><td>${faixa(a.faixa)}</td><td class="num some">${a.idade}</td><td class="num">${kg(a.peso)}</td><td class="some">${esc(a.categoria)}</td><td class="some">${esc(a.academia)}</td>
                 ${seEntrou(`<td><div class="acoes"><button class="claro mini" data-editar="${a.id}">Editar</button><button class="perigo mini" data-apagar="${a.id}">Apagar</button></div></td>`)}</tr>`).join('')}</tbody>
         </table></div>` : '<div class="vazio"><p>Nenhum atleta encontrado.</p></div>';
 
@@ -46,12 +49,13 @@ async function mostrar(academias) {
     });
 }
 
-function editar(a, academias) {
+async function editar(a, academias) {
+    const categorias = await ler('categorias');
     abrirFormulario(a ? 'Editar atleta' : 'Novo atleta', `
         <label>Nome<input name="nome" required maxlength="80" value="${esc(a?.nome)}"></label>
         <div class="dupla"><label>Nascimento<input name="nascimento" type="date" required value="${a?.nascimento ?? ''}"></label>
-        <label>Peso (kg)<input name="peso" type="number" step="0.01" min="20" max="300" required value="${a?.peso ?? ''}"></label></div>
-        <label>Faixa<select name="faixa">${opcoes(FAIXAS.map(f => [f, f]), a?.faixa)}</select></label>
+        <label>Peso (kg)<input name="peso" type="number" step="0.01" min="20" max="300" required value="${a?.peso ?? ''}"><small id="categoria"></small></label></div>
+        <fieldset class="opcoes escolha-faixa"><legend>Faixa</legend>${FAIXAS.map(f => `<label class="opcao"><input type="radio" name="faixa" value="${f}" required ${f === (a?.faixa ?? 'Branca') ? 'checked' : ''}>${faixa(f)}</label>`).join('')}</fieldset>
         <label>Academia<select name="academiaId">${opcoes(academias, a?.academiaId)}</select></label>`, 'Salvar', async f => {
         const dados = { ...Object.fromEntries(f), peso: Number(f.get('peso')), academiaId: Number(f.get('academiaId')) };
         if (a) await alterar(`atletas/${a.id}`, dados);
@@ -59,4 +63,10 @@ function editar(a, academias) {
         avisar('Atleta salvo.');
         mostrar(academias);
     });
+
+    // Mostra a categoria enquanto a pessoa digita o peso.
+    const peso = $('#janela [name=peso]');
+    const mostrarCategoria = () => { $('#categoria').textContent = peso.value && categorias.find(c => peso.value >= c.pesoMin && peso.value < c.pesoMax)?.nome || ''; };
+    peso.oninput = mostrarCategoria;
+    mostrarCategoria();
 }

@@ -4,15 +4,26 @@ import { $, esc, conta, avisar, abrirFormulario } from './util.js';
 import { telaCampeonatos } from './campeonatos.js';
 import { telaCampeonato } from './campeonato.js';
 import { telaAtletas } from './atletas.js';
+import { telaAtleta } from './atleta.js';
 import { telaAcademias } from './academias.js';
 
-const telas = { campeonatos: telaCampeonatos, campeonato: telaCampeonato, atletas: telaAtletas, academias: telaAcademias };
+const telas = { campeonatos: telaCampeonatos, campeonato: telaCampeonato, atletas: telaAtletas, atleta: telaAtleta, academias: telaAcademias };
 
+// Na demonstração da internet qualquer pessoa pode entrar com esta conta e testar tudo.
+// O banco de lá volta aos dados de exemplo sozinho. Em um site de verdade, esta conta não existe.
+const DEMO = location.hostname === 'jiujitsu-system.onrender.com' ? { usuario: 'visitante', senha: 'visitante' } : null;
+
+let telaAnterior;
 async function mostrarTela() {
     const [nome, ...partes] = decodeURIComponent(location.hash.slice(1)).split('/');
     const tela = telas[nome] ? nome : 'campeonatos';
-    const menu = tela === 'campeonato' ? 'campeonatos' : tela;
+    const menu = { campeonato: 'campeonatos', atleta: 'atletas' }[tela] ?? tela;
     for (const a of document.querySelectorAll('.topo nav a')) a.hash === '#' + menu ? a.setAttribute('aria-current', 'page') : a.removeAttribute('aria-current');
+
+    // Trocou de tela: começa do topo. Só recarregou os dados: fica onde estava.
+    const endereco = `${tela}/${partes[0] ?? ''}/${partes[1] ?? ''}`;
+    if (telaAnterior && telaAnterior !== endereco) scrollTo(0, 0);
+    telaAnterior = endereco;
 
     try {
         await telas[tela](...partes);
@@ -22,19 +33,20 @@ async function mostrarTela() {
 }
 
 function mostrarConta() {
-    $('#conta').innerHTML = conta.usuario ? `<span>${esc(conta.usuario)}</span><button class="botao claro mini">Sair</button>` : '<button class="botao claro mini">Entrar</button>';
-    $('#conta button').onclick = conta.usuario ? sair : entrar;
+    $('#conta').innerHTML = conta.usuario ? `<span>${esc(conta.usuario)}</span><button class="mini">Sair</button>` : `<button class="mini">${DEMO ? 'Testar como administrador' : 'Entrar'}</button>`;
+    $('#conta button').onclick = conta.usuario ? sair : DEMO ? () => entrarCom(DEMO).catch(erro => avisar(erro.message)) : entrar;
 }
 
-function entrar() {
-    abrirFormulario('Entrar', `
-        <label>Usuário<input name="usuario" required autocomplete="username" autocapitalize="none"></label>
-        <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>`, 'Entrar', async f => {
-        conta.usuario = (await criar('entrar', Object.fromEntries(f))).usuario;
-        mostrarConta();
-        mostrarTela();
-    });
+async function entrarCom(dados) {
+    conta.usuario = (await criar('entrar', dados)).usuario;
+    mostrarConta();
+    mostrarTela();
+    avisar('Pronto. Agora você pode cadastrar e lançar resultados.');
 }
+
+const entrar = () => abrirFormulario('Entrar', `
+    <label>Usuário<input name="usuario" required autocomplete="username" autocapitalize="none"></label>
+    <label>Senha<input name="senha" type="password" required autocomplete="current-password"></label>`, 'Entrar', f => entrarCom(Object.fromEntries(f)));
 
 async function sair() {
     try { await criar('sair'); } catch (erro) { return avisar(erro.message); }

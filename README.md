@@ -4,11 +4,13 @@
 
 A web system that runs a Brazilian Jiu-Jitsu championship: registration, weight categories, brackets, results and podium. Built with C#, ASP.NET Core and MySQL.
 
-**[Open the live demo](https://jiujitsu-system.onrender.com)**. It runs on a free plan, so the first visit can take about a minute. The demo is read-only and always starts with the sample data.
+**[Open the live demo](https://jiujitsu-system.onrender.com)**. It runs on a free plan, so the first visit can take about a minute. Click **Testar como administrador** to register athletes, draw brackets and record results. Everything goes back to the sample data when the demo restarts.
 
 It started as a console application, which is still here in [`console/`](console).
 
 ![Bracket of the Peso Leve, blue belt category](docs/chave.png)
+
+![Home page with the current championship](docs/inicio.png)
 
 | Podium and academy ranking | Athletes |
 | --- | --- |
@@ -20,9 +22,11 @@ It started as a console application, which is still here in [`console/`](console
 
 - **Athletes and academies:** create, edit, delete, search and export to CSV. The weight category comes from the athlete's weight.
 - **Championships:** enroll athletes. Weight, belt and category are saved as they were on that day, so old championships never change.
-- **Brackets:** one per category and belt. Any number of athletes works, and byes go straight to the next round. Teammates are placed as far apart as possible.
+- **Brackets:** one per category and belt, ready to print. Any number of athletes works, and byes go straight to the next round. Teammates are placed as far apart as possible.
 - **Results:** submission, points, advantages, decision or walkover. The winner moves to the next fight, and a result can be undone while the next fight has not happened.
+- **Fight list:** what is ready to start, with a search by athlete, academy or category.
 - **Podium:** medals per category and academy ranking (gold 9, silver 3, bronze 1).
+- **Athlete page:** record, fights and medals in every championship.
 - **Access:** anyone can view. Only the administrator can change data.
 
 ## Tech stack

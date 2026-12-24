@@ -20,7 +20,10 @@ RUN mkdir /dados && chown app /dados
 USER app
 RUN mariadb-install-db --no-defaults --datadir=/dados --auth-root-authentication-method=normal --skip-test-db > /dev/null
 # O banco só atende por um arquivo dentro da imagem. Ninguém de fora chega nele.
+# A conta "visitante" é pública de propósito: quem abre a demonstração pode testar tudo.
 ENV ASPNETCORE_FORWARDEDHEADERS_ENABLED=true \
+    Admin__Usuario=visitante \
+    Admin__Senha=visitante \
     DOTNET_gcServer=0 \
     ConnectionStrings__Banco="Server=/tmp/banco.sock;Protocol=unix;User=root;Database=jiujitsu;Maximum Pool Size=15"
 EXPOSE 8080

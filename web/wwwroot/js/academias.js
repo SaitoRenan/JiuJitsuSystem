@@ -1,18 +1,21 @@
 import { ler, criar, alterar, apagar } from './api.js';
-import { $, esc, seEntrou, avisar, abrirFormulario, confirmar } from './util.js';
+import { $, esc, plural, barraDeFaixas, seEntrou, avisar, abrirFormulario, confirmar } from './util.js';
 
 // A tela mais simples do sistema. É a melhor para começar a ler o código.
 export async function telaAcademias() {
-    const academias = await ler('academias');
+    const [academias, atletas] = await Promise.all([ler('academias'), ler('atletas')]);
 
     $('#tela').innerHTML = `
         <div class="cabeca"><h1>Academias</h1>${seEntrou('<button id="nova">Nova academia</button>')}</div>
-        <div class="rolar"><table>
-            <thead><tr><th>Nome</th><th>Professor</th><th class="num">Atletas</th>${seEntrou('<th></th>')}</tr></thead>
-            <tbody>${academias.map(a => `<tr>
-                <td><b>${esc(a.nome)}</b></td><td>${esc(a.professor)}</td><td class="num">${a.atletas}</td>
-                ${seEntrou(`<td><div class="acoes"><button class="claro mini" data-editar="${a.id}">Editar</button><button class="perigo mini" data-apagar="${a.id}">Apagar</button></div></td>`)}</tr>`).join('')}</tbody>
-        </table></div>`;
+        <div class="cartoes">${academias.map(a => `
+            <article class="academia">
+                <h2>${esc(a.nome)}</h2>
+                <p>Professor ${esc(a.professor)}</p>
+                ${barraDeFaixas(atletas.filter(x => x.academiaId === a.id))}
+                <div class="acoes">${a.atletas ? `<a href="#atletas/${a.id}">Ver ${plural(a.atletas, 'atleta', 'atletas')}</a>` : '<span class="leve">Sem atletas ainda</span>'}
+                ${seEntrou(`<button class="claro mini" data-editar="${a.id}">Editar</button><button class="perigo mini" data-apagar="${a.id}">Apagar</button>`)}</div>
+            </article>`).join('')}
+        </div>`;
 
     $('#nova')?.addEventListener('click', () => editar());
     for (const b of document.querySelectorAll('[data-editar]')) b.onclick = () => editar(academias.find(a => a.id == b.dataset.editar));

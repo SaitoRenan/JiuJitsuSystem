@@ -10,9 +10,22 @@ export const $ = seletor => document.querySelector(seletor);
 export const esc = texto => String(texto ?? '').replace(/[&<>"']/g, c => `&#${c.charCodeAt(0)};`);
 
 export const faixa = nome => `<span class="faixa ${nome}">${nome}</span>`;
+export const plural = (n, um, varios) => `${n} ${n === 1 ? um : varios}`;
 export const dataBr = iso => iso.split('-').reverse().join('/');
 export const kg = peso => peso.toLocaleString('pt-BR', { minimumFractionDigits: 1 }) + ' kg';
 export const opcoes = (lista, atual) => lista.map(([valor, nome]) => `<option value="${esc(valor)}" ${String(valor) === String(atual ?? '') ? 'selected' : ''}>${esc(nome)}</option>`).join('');
+
+// O andamento de um campeonato, desenhado como uma faixa que vai se enchendo.
+export const cinto = (feitas, total) => `<div class="cinto" role="img" aria-label="${feitas} de ${total} lutas feitas"><i style="width:${total ? feitas / total * 100 : 0}%"></i></div>`;
+
+// Uma barra com quantos atletas há em cada faixa. Recebe qualquer lista que tenha a propriedade "faixa".
+export function barraDeFaixas(lista) {
+    const partes = FAIXAS.map(f => [f, lista.filter(x => x.faixa === f).length]).filter(([, n]) => n);
+    return partes.length ? `<div class="composicao" role="img" aria-label="${partes.map(([f, n]) => `${f}: ${n}`).join(', ')}">${partes.map(([f, n]) => `<span class="${f}" style="flex:${n}">${n}</span>`).join('')}</div>` : '';
+}
+
+// Desenha a tela de novo, no mesmo endereço, com os dados novos.
+export const recarregar = () => dispatchEvent(new HashChangeEvent('hashchange'));
 
 // Só quem entrou vê os botões que mudam alguma coisa. O servidor confere de novo.
 export const seEntrou = html => conta.usuario ? html : '';
