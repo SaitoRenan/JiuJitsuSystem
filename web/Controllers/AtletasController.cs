@@ -21,7 +21,7 @@ public class AtletasController(AtletaRepository atletas, LutaRepository lutas, R
     public async Task<IActionResult> Buscar(int id)
     {
         var a = await atletas.BuscarAsync(id) ?? throw RegraException.NaoEncontrado("Atleta");
-        return Ok(new { atleta = PodeMexer(a) ? a : Publico(a), lutas = await lutas.HistoricoAsync(id) });
+        return Ok(new { atleta = PodeMexer(a) ? (object)a : Publico(a), lutas = await lutas.HistoricoAsync(id) });
     }
 
     [HttpGet("meus"), Authorize]

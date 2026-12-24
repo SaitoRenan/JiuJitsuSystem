@@ -23,7 +23,7 @@ A tela nunca fala com o banco. Ela pede para a API, e a API confere tudo antes d
 | `GenericRepository` (uma `List` na memória) | `Repositories/` | Agora é SQL. Os dados continuam lá depois de fechar o programa |
 | `GenericController` | `Controllers/` | Cada método tem um endereço, como `GET /api/atletas` |
 | `GenericView` (`Console.WriteLine`) | `wwwroot/` | A tela virou HTML e JavaScript |
-| `GenericService` (CSV) | `AtletasController.Csv` | O arquivo é baixado pelo navegador |
+| `GenericService` (CSV) | `Services/Planilha.cs` | O arquivo é baixado pelo navegador |
 | Chaves montadas no `Program.cs` | `Services/ChaveamentoService.cs` | A regra ficou separada, então dá para testar sozinha |
 
 ## 3. Por onde começar a ler
@@ -36,7 +36,7 @@ Leia as academias primeiro. É a parte mais simples e tem todas as peças:
 4. `web/Controllers/AcademiasController.cs`: os endereços.
 5. `web/wwwroot/js/academias.js`: a tela.
 
-Depois leia os atletas, que têm `JOIN`. Deixe as chaves por último.
+Depois leia os atletas, que têm `JOIN`. Deixe as chaves por último. A seção 8 mostra o caminho de um campeonato inteiro.
 
 **Um exercício:** siga o que acontece quando você clica em **Salvar** em uma academia nova.
 
@@ -196,3 +196,35 @@ Tabelas: `cursos`, `professores`, `disciplinas` (com `professor_id`), `curso_dis
 - **Nunca junte texto da pessoa no SQL.** Use sempre `@Nome`. Juntar texto permite SQL Injection.
 - **Confira os dados no servidor,** mesmo que a tela já confira. Qualquer um pode chamar a API sem passar pela tela.
 - **Na tela, passe os textos por `esc()`.** Sem isso, um nome com `<script>` vira código.
+
+## 8. A versão 2: o campeonato inteiro
+
+A versão 1 (guardada no branch `versao-1`) só tinha o administrador. A versão 2 tem três tipos de conta, e cada um faz a sua parte:
+
+| Quem | O que faz | Telas |
+| --- | --- | --- |
+| Atleta | Cria a conta, se inscreve, paga e vê quando luta | `conta.js`, `inscrever.js` |
+| Organização (`admin`) | Cria o campeonato, os dias e as categorias, confirma pagamento e sorteia | `organizar.js`, `categorias.js`, `inscricoes.js` |
+| Mesa (`mesa`) | Pesa os atletas e marca o placar | `pesagem.js`, `mesa.js` |
+
+O caminho de um campeonato, e onde está a regra de cada passo:
+
+```text
+1. Rascunho com dias e tatames     CampeonatoService.CriarAsync, SalvarDiasAsync
+2. Categorias pelo regulamento     TabelaDeCategorias.Montar
+3. Publicar                        CampeonatoService.PublicarAsync   (confere se falta algo)
+4. Inscrição e pagamento           InscricaoService.InscreverAsync, AvisarPagamentoAsync
+5. Sorteio das chaves              ChaveamentoService.Montar         (separa quem é da mesma academia)
+6. Dia, tatame e hora              CronogramaService.Montar          (dá descanso entre as lutas)
+7. Pesagem                         InscricaoService.PesarAsync
+8. Resultado                       LutaService.RegistrarResultadoAsync
+9. Pódio                           LutaRepository.PodioAsync         (só um SELECT)
+```
+
+**Ideias novas que valem a leitura:**
+
+- **Quem pode o quê.** O `[Authorize(Roles = "admin")]` barra pelo tipo de conta. Mas isso não basta: um atleta não pode mexer na inscrição de outro atleta. Por isso o `InscricaoService` também confere o dono (`UsuarioId == quem.Id`).
+- **Esconder o botão não protege.** A tela esconde o que a pessoa não pode usar, mas quem protege é o servidor. Os testes em `Cada_conta_so_faz_o_que_pode` provam isso.
+- **Mandar só o necessário.** Existem duas classes de atleta: `AtletaPublico` (nome, faixa e academia) e `Atleta` (com telefone, peso e nascimento). O público só recebe a primeira.
+- **Transação e trava.** Se alguém se inscreve no mesmo segundo do sorteio, o `FOR UPDATE` faz um esperar o outro.
+- **Conta separada do banco.** `ChaveamentoService`, `CronogramaService` e `TabelaDeCategorias` só fazem conta. Por isso dá para testar cada um em milésimos de segundo.

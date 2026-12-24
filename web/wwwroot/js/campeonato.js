@@ -83,7 +83,6 @@ async function abaChaves(c, categoriaId) {
             </section>
         </div>`;
 
-    $('.grupos [aria-current]')?.scrollIntoView({ block: 'nearest' });
     $('#trocar').onchange = e => { location.hash = e.target.value; };
     $('#imprimir').onclick = () => print();
     $('#compartilhar').onclick = () => copiar(location.origin + location.pathname + link(atual), 'Link copiado. Agora é só colar na conversa.');
